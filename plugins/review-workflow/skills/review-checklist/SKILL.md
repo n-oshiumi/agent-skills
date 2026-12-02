@@ -1,6 +1,6 @@
 ---
 name: review-checklist
-description: 言語・フレームワーク非依存のコードレビューチェックリスト(全リポ共通の正本)。実装の自己レビュー、Codex クロスレビュー、PR レビュー、「レビューして」と頼まれたときの「何を見るか」の基準として使い、セキュリティレビューも必ず併せて行う。/review-driven-implement の Phase 3(Codex)と Phase 4(自己レビュー)から参照される。変更差分のレイヤー(backend / frontend / infra / data)に応じて references/ の該当ファイルだけを読む。プロジェクト固有の不変条件・FW 固有の落とし穴は各リポのチェックリストが持ち、本 skill には書かない。
+description: 言語・フレームワーク非依存のコードレビューチェックリスト(全リポ共通の正本)。実装の自己レビュー、Codex クロスレビュー、PR レビュー、「レビューして」と頼まれたときの「何を見るか」の基準として使い、セキュリティレビューも必ず併せて行う。/review-driven-implement の Phase 3(Codex)と Phase 4(自己レビュー)から参照される。変更差分のレイヤー(backend / frontend / infra / data)に応じて references/ の該当ファイルだけを読み、docs のみ以外の変更では security.md(infra.md を読む変更では security-infra.md)も読む。プロジェクト固有の不変条件・FW 固有の落とし穴は各リポのチェックリストが持ち、本 skill には書かない。
 ---
 
 # review-checklist — 共通コードレビュー基準
@@ -16,15 +16,16 @@ description: 言語・フレームワーク非依存のコードレビューチ�
    | 差分に含まれるもの | 読むファイル |
    | --- | --- |
    | 常に | `references/severity.md`, `references/common.md` |
+   | docs のみ以外の変更 | `references/security.md` |
    | レビュー(自己・Codex・PR)を行うとき | `references/process.md`(証拠・スコープ・反証・出力の作法) |
    | API・サービス層・ジョブ・認可・外部連携 | `references/backend.md` |
    | 画面・コンポーネント・状態管理・スタイル | `references/frontend.md` |
-   | IaC・CI/CD・コンテナ・環境変数・デプロイ設定 | `references/infra.md` |
+   | IaC・CI/CD・コンテナ・環境変数・デプロイ設定・依存 | `references/infra.md`, `references/security-infra.md` |
    | スキーマ・マイグレーション・バックフィル・PII を含む保存データ | `references/data.md` |
    | テストコードの追加・変更 | `references/test.md` |
 
 3. 次にリポ固有チェックリスト(各リポの `.claude/review-driven-implement.project.md` に書かれたパス)を読む。
-   固有側は **ビジネス不変条件・FW 固有の落とし穴・過去事故の再発防止**だけを持つ。共通側と重複する項目は固有側から削る。
+   固有側は **ビジネス不変条件・FW 固有の落とし穴・過去事故の再発防止**だけを持つ。共通側の目安(パスワード長などの数値・方式)を上書きする項目は固有側に書き、重複とみなさない(固有側が優先)。共通側と重複する項目は固有側から削る。
    **自己レビュー(実装後の自分の差分)は、実装した文脈とは別の新しい文脈に当てさせる**(Claude Code: Agent ツールの新しいエージェント。fork ではない)。渡すのは差分・読む references・リポ固有チェックリストのパスだけにし、読んだ項目ごとに「該当なし / 指摘」を返させる。実装した本人が頭の中でなぞるだけでは、載っている観点も当てきれない(2026-12-01)。
 4. 指摘は `references/severity.md` の定義で P0〜P3 を付け、P0/P1 は必ず「この入力・状態 → この誤動作」の失敗シナリオを添える。
    シナリオを書けない指摘は P2 以下に降格する。
