@@ -1,6 +1,6 @@
 ---
 name: review-checklist
-description: 言語・フレームワーク非依存のコードレビューチェックリスト(全リポ共通の正本)。実装の自己レビュー、Codex クロスレビュー、PR レビュー、「レビューして」と頼まれたときの「何を見るか」の基準として使い、セキュリティレビューも必ず併せて行う。/review-driven-implement の Phase 3(Codex)と Phase 4(自己レビュー)から参照される。常に severity.md・core.md を読み、ほかは差分が触ったもの(認証・API・DB・外部送信・ジョブ・画面・デプロイなど)に応じた references/ のファイルだけを読む。プロジェクト固有の不変条件・FW 固有の落とし穴は各リポのチェックリストが持ち、本 skill には書かない。
+description: 言語・フレームワーク非依存のコードレビューチェックリスト(全リポ共通の正本)。実装の自己レビュー、Codex クロスレビュー、PR レビュー、「レビューして」と頼まれたときの「何を見るか」の基準として使い、セキュリティレビューも必ず併せて行う。/review-driven-implement の Phase 3(Codex)と Phase 4(自己レビュー)から参照される。常に common/severity.md・common/core.md を読み、ほかは差分が触ったもの(認証・API・DB・外部送信・ジョブ・画面・デプロイなど)に応じた references/ のファイルだけを読む。プロジェクト固有の不変条件・FW 固有の落とし穴は各リポのチェックリストが持ち、本 skill には書かない。
 ---
 
 # review-checklist — 共通コードレビュー基準
@@ -15,39 +15,39 @@ description: 言語・フレームワーク非依存のコードレビューチ�
 
    | 差分が触ったもの | 読むファイル | あわせて読む |
    | --- | --- | --- |
-   | 常に | `severity.md`, `core.md` | |
-   | レビュー(自己・Codex・PR)を行うとき | `process.md`(証拠・スコープ・反証・出力の作法) | |
-   | 認証・認可・セッション・ロール・アカウント・インポート/復元/取り消し(所有者・権限の付け直し) | `auth.md` | トークン・鍵の発行・検証・保存なら `secrets.md` |
-   | API・HTTP の受け口と応答(入口・操作・取得対象・返却範囲の追加/変更、契約・ヘッダ・Cookie・公開フォーム・レート制限・絶対 URL の組み立て) | `http.md` | 入口・取得対象・返却範囲を足す/変えるなら `auth.md` |
-   | 値(外部入力・DB 由来・LLM 生成)を SQL・シェル・パス・保存キー・HTML・チャット文面・CSV・パーサ・HTTP/メールのヘッダ・ログ行へ埋める | `injection.md` | |
-   | アプリから DB・キャッシュ(Redis 等)を読む・書く(クエリ・トランザクション・並行) | `db.md` | |
-   | スキーマ・マイグレーション・制約・索引の作成/変更・DB の権限 | `schema.md` | |
-   | 集計・件数・率・欠測 | `aggregate.md` | 上流から取り込んだデータを使うなら `inbound.md` |
-   | webhook・キュー・イベント・署名で認証するサーバ間リクエスト・外部の一覧を受け取る/取り込む、再試行・再実行・再配信される処理 | `inbound.md` | |
-   | 外部 API を呼ぶ・メール/通知/投稿を送る・キュー/outbox へ積む・URL を取りに行く・外部の HTML/URL を描画/変換する | `outbound.md` | |
-   | アップロード・ファイル・ストレージ・アーカイブ・生成物 | `files.md` | |
-   | 定期ジョブ・無人処理・非同期ジョブ/バックグラウンド処理の投入・CLI・スクリプト・子プロセス | `jobs.md` | 再実行されるなら `inbound.md` |
-   | LLM を呼ぶ・LLM の出力を使う | `llm.md` | |
-   | 秘密・個人情報・ログ・監査・暗号 | `secrets.md` | |
-   | 画面・コンポーネント・状態管理・スタイル・クライアントアプリ | `ui.md` | 端末に値を保存する・外部へ送るなら `secrets.md` |
-   | デプロイ・本番操作・環境変数・IaC | `deploy.md` | IaC でクラウド資源を変えるなら `cloud.md` |
-   | クラウド設定・IAM・コンテナ・ホスト・ネットワーク・サーバレス関数の構成 | `cloud.md` | |
-   | CI/CD のワークフロー | `ci.md` | |
-   | 依存の追加・更新・lockfile・ビルド/バンドラ/lint の設定 | `deps.md` | |
-   | テストコードの追加・変更、またはテストが要るコードの変更(テストを書かなかった変更を含む) | `test.md` | |
+   | 常に | `common/severity.md`, `common/core.md` | |
+   | レビュー(自己・Codex・PR)を行うとき | `common/process.md`(証拠・スコープ・反証・出力の作法) | |
+   | 認証・認可・セッション・ロール・アカウント・インポート/復元/取り消し(所有者・権限の付け直し) | `backend/auth.md` | トークン・鍵の発行・検証・保存なら `common/secrets.md` |
+   | API・HTTP の受け口と応答(入口・操作・取得対象・返却範囲の追加/変更、契約・ヘッダ・Cookie・公開フォーム・レート制限・絶対 URL の組み立て) | `backend/http.md` | 入口・取得対象・返却範囲を足す/変えるなら `backend/auth.md` |
+   | 値(外部入力・DB 由来・LLM 生成)を SQL・シェル・パス・保存キー・HTML・チャット文面・CSV・パーサ・HTTP/メールのヘッダ・ログ行へ埋める | `common/injection.md` | |
+   | アプリから DB・キャッシュ(Redis 等)を読む・書く(クエリ・トランザクション・並行) | `backend/db.md` | |
+   | スキーマ・マイグレーション・制約・索引の作成/変更・DB の権限 | `backend/schema.md` | |
+   | 集計・件数・率・欠測 | `backend/aggregate.md` | 上流から取り込んだデータを使うなら `backend/inbound.md` |
+   | webhook・キュー・イベント・署名で認証するサーバ間リクエスト・外部の一覧を受け取る/取り込む、再試行・再実行・再配信される処理 | `backend/inbound.md` | |
+   | 外部 API を呼ぶ・メール/通知/投稿を送る・キュー/outbox へ積む・URL を取りに行く・外部の HTML/URL を描画/変換する | `backend/outbound.md` | |
+   | アップロード・ファイル・ストレージ・アーカイブ・生成物 | `backend/files.md` | |
+   | 定期ジョブ・無人処理・非同期ジョブ/バックグラウンド処理の投入・CLI・スクリプト・子プロセス | `backend/jobs.md` | 再実行されるなら `backend/inbound.md` |
+   | LLM を呼ぶ・LLM の出力を使う | `backend/llm.md` | |
+   | 秘密・個人情報・ログ・監査・暗号 | `common/secrets.md` | |
+   | 画面・コンポーネント・状態管理・スタイル・クライアントアプリ | `frontend/ui.md` | 端末に値を保存する・外部へ送るなら `common/secrets.md`、オフライン用キャッシュ・サインアウトなら `backend/auth.md` |
+   | デプロイ・本番操作・環境変数・IaC | `infra/deploy.md` | IaC でクラウド資源を変えるなら `infra/cloud.md` |
+   | クラウド設定・IAM・コンテナ・ホスト・ネットワーク・サーバレス関数の構成 | `infra/cloud.md` | |
+   | CI/CD のワークフロー | `infra/ci.md` | |
+   | 依存の追加・更新・lockfile・ビルド/バンドラ/lint の設定 | `infra/deps.md` | |
+   | テストコードの追加・変更、またはテストが要るコードの変更(テストを書かなかった変更を含む) | `common/test.md` | |
 
-   ファイルは `references/` の下。1つの観点は1ファイルにだけ置く(置き場所もこの表で決める)。
+   ファイルは `references/` の下で、`common/`(どの変更でも効く横断の観点)・`backend/`・`frontend/`・`infra/` に分けてある。フォルダは整理のためで、読むかどうかはこの表で決める。1つの観点は1ファイルにだけ置く(置き場所もこの表で決める)。
 
 3. 次にリポ固有チェックリスト(各リポの `.claude/review-driven-implement.project.md` に書かれたパス)を読む。
    固有側は **ビジネス不変条件・FW 固有の落とし穴・過去事故の再発防止**だけを持つ。共通側の目安(パスワード長などの数値・方式)を上書きする項目は固有側に書き、重複とみなさない(固有側が優先)。共通側と重複する項目は固有側から削る。
    **自己レビュー(実装後の自分の差分)は、実装した文脈とは別の新しい文脈に当てさせる**(Claude Code: Agent ツールの新しいエージェント。fork ではない)。渡すのは差分・読む references・リポ固有チェックリストのパスだけにし、読んだ項目ごとに「該当なし / 指摘」を返させる。実装した本人が頭の中でなぞるだけでは、載っている観点も当てきれない(2026-12-01)。
-4. 指摘は `references/severity.md` の定義で P0〜P3 を付け、P0/P1 は必ず「この入力・状態 → この誤動作」の失敗シナリオを添える。
+4. 指摘は `references/common/severity.md` の定義で P0〜P3 を付け、P0/P1 は必ず「この入力・状態 → この誤動作」の失敗シナリオを添える。
    シナリオを書けない指摘は P2 以下に降格する。
 5. 指摘には根拠を `ファイル:行` で示す。
 6. チェックリストとは別に、同じ差分へセキュリティレビューを必ず1パス当てる(Claude Code: `/security-review`、Codex: 認証・認可 / 入力検証・インジェクション / 秘密・PII の露出 / 追加した依存 を別パスで読む)。
    指摘は同じ P0〜P3 で付け、報告に「セキュリティ: P0/P1 n 件 / 該当なし」を1行入れる。docs のみの差分は対象外。
 7. 指摘を受けて処置を決めた側(自己レビューなら自分、Codex・人の指摘なら実装側)が、1件ごとに処置を記録する。ノイズ率(観点ごとの採用率)の元データになる:
-   `python3 <この skill のディレクトリ>/scripts/review_log.py add --source self|codex|security|human --sev P? --ref <観点。例 core.md#入力と境界 / security-review / none> --outcome fixed|rejected|intentional|ignored`
+   `python3 <この skill のディレクトリ>/scripts/review_log.py add --source self|codex|security|human --sev P? --ref <観点。例 common/core.md#入力と境界 / security-review / none> --outcome fixed|rejected|intentional|ignored`
    rejected = 指摘が誤り、intentional = 仕様どおり、ignored = 正しいが直さない。
 
 ## 目的(編集のたびに立ち返る)
@@ -70,4 +70,4 @@ description: 言語・フレームワーク非依存のコードレビューチ�
 ## 対象外
 
 - 設計・仕様レビュー → `spec-design-multireview` skill
-- レビュー手順そのもの(Codex 1回固定・テストゲート等) → `/review-driven-implement`(`process.md` は手順ではなく「指摘の作法」)
+- レビュー手順そのもの(Codex 1回固定・テストゲート等) → `/review-driven-implement`(`common/process.md` は手順ではなく「指摘の作法」)

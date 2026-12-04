@@ -23,9 +23,9 @@ description: 同梱の /code-review を置き換える personal skill。差分�
    - ブランチ: `git diff <base>...<branch>`。
    - パス: そのファイルの未コミット差分（無ければ base との差分）。
    - 省略: 未コミット差分があればそれ。無ければ `git diff <base>...HEAD`。base は `gh pr view --json baseRefName`、PR が無ければ origin の既定ブランチ。
-2. `review-checklist` skill の「使い方」に従う。`severity.md` / `core.md` / `process.md` と、差分が触ったものに該当する references だけを読む(対応は「使い方」の表)。リポ固有チェックリスト（`.claude/review-driven-implement.project.md` など）があれば読む。
+2. `review-checklist` skill の「使い方」に従う。`common/severity.md` / `common/core.md` / `common/process.md` と、差分が触ったものに該当する references だけを読む(対応は「使い方」の表)。リポ固有チェックリスト（`.claude/review-driven-implement.project.md` など）があれば読む。
 3. 同じ差分にセキュリティレビューを別パスで1回当てる（認証・認可 / 入力検証・インジェクション / 秘密・PII の露出（ログを含む）/ 追加した依存）。docs だけの差分なら飛ばす。
-4. 指摘ごとに、反証を試みてから残す（`process.md` の作法）。P0/P1 は「前提 → 入力 → 結果」を書けないなら降格する。
+4. 指摘ごとに、反証を試みてから残す（`common/process.md` の作法）。P0/P1 は「前提 → 入力 → 結果」を書けないなら降格する。
 5. 報告する（下記）。
 6. `--fix` があれば P0/P1 を作業ツリーに直す（コミットしない）。`--comment` があれば `gh pr review --comment` ではなく行コメント（`gh api repos/{owner}/{repo}/pulls/{n}/comments`）で1件ずつ投稿する。
 

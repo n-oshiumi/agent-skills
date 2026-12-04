@@ -26,7 +26,7 @@ def frontmatter(path):
 for skill in sorted(glob.glob(os.path.join(ROOT, "plugins", "*", "skills", "*", "SKILL.md")) + glob.glob(os.path.join(ROOT, "maintainer-skills", "*", "SKILL.md"))):
     frontmatter(skill)
 
-for ref in sorted(glob.glob(os.path.join(ROOT, "plugins", "*", "skills", "*", "references", "*.md"))):
+for ref in sorted(glob.glob(os.path.join(ROOT, "plugins", "*", "skills", "*", "references", "**", "*.md"), recursive=True)):
     size = os.path.getsize(ref)
     rel = os.path.relpath(ref, ROOT)
     text = open(ref, encoding="utf8").read()
