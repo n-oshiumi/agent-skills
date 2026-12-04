@@ -17,26 +17,26 @@ description: 言語・フレームワーク非依存のコードレビューチ�
    | --- | --- | --- |
    | 常に | `common/severity.md`, `common/core.md` | |
    | レビュー(自己・Codex・PR)を行うとき | `common/process.md`(証拠・スコープ・反証・出力の作法) | |
-   | 認証・認可・セッション・ロール・アカウント・インポート/復元/取り消し(所有者・権限の付け直し) | `backend/auth.md` | トークン・鍵の発行・検証・保存なら `common/secrets.md` |
-   | API・HTTP の受け口と応答(入口・操作・取得対象・返却範囲の追加/変更、契約・ヘッダ・Cookie・公開フォーム・レート制限・絶対 URL の組み立て) | `backend/http.md` | 入口・取得対象・返却範囲を足す/変えるなら `backend/auth.md` |
-   | 値(外部入力・DB 由来・LLM 生成)を SQL・シェル・パス・保存キー・HTML・チャット文面・CSV・パーサ・HTTP/メールのヘッダ・ログ行へ埋める | `common/injection.md` | |
+   | 認証・認可・セッション・ロール・アカウント・インポート/復元/取り消し(所有者・権限の付け直し) | `security/auth.md` | トークン・鍵の発行・検証・保存なら `security/secrets.md` |
+   | API・HTTP の受け口と応答(入口・操作・取得対象・返却範囲の追加/変更、契約・ヘッダ・Cookie・公開フォーム・レート制限・絶対 URL の組み立て) | `backend/http.md`, `security/web.md` | 入口・取得対象・返却範囲を足す/変えるなら `security/auth.md` |
+   | 値(外部入力・DB 由来・LLM 生成)を SQL・シェル・パス・保存キー・HTML・チャット文面・CSV・パーサ・HTTP/メールのヘッダ・ログ行へ埋める | `security/injection.md` | |
    | アプリから DB・キャッシュ(Redis 等)を読む・書く(クエリ・トランザクション・並行) | `backend/db.md` | |
-   | スキーマ・マイグレーション・制約・索引の作成/変更・DB の権限 | `backend/schema.md` | |
+   | スキーマ・マイグレーション・制約・索引の作成/変更・DB の権限 | `backend/schema.md` | 索引を足す/変えるなら `backend/db.md` |
    | 集計・件数・率・欠測 | `backend/aggregate.md` | 上流から取り込んだデータを使うなら `backend/inbound.md` |
-   | webhook・キュー・イベント・署名で認証するサーバ間リクエスト・外部の一覧を受け取る/取り込む、再試行・再実行・再配信される処理 | `backend/inbound.md` | |
+   | webhook・キュー・イベント・署名で認証するサーバ間リクエスト・外部の一覧を受け取る/取り込む、再試行・再実行・再配信される処理 | `backend/inbound.md` | 署名・共有秘密を検証するなら `security/secrets.md` |
    | 外部 API を呼ぶ・メール/通知/投稿を送る・キュー/outbox へ積む・URL を取りに行く・外部の HTML/URL を描画/変換する | `backend/outbound.md` | |
    | アップロード・ファイル・ストレージ・アーカイブ・生成物 | `backend/files.md` | |
    | 定期ジョブ・無人処理・非同期ジョブ/バックグラウンド処理の投入・CLI・スクリプト・子プロセス | `backend/jobs.md` | 再実行されるなら `backend/inbound.md` |
    | LLM を呼ぶ・LLM の出力を使う | `backend/llm.md` | |
-   | 秘密・個人情報・ログ・監査・暗号 | `common/secrets.md` | |
-   | 画面・コンポーネント・状態管理・スタイル・クライアントアプリ | `frontend/ui.md` | 端末に値を保存する・外部へ送るなら `common/secrets.md`、オフライン用キャッシュ・サインアウトなら `backend/auth.md` |
+   | 秘密・個人情報・ログ・監査・暗号 | `security/secrets.md` | |
+   | 画面・コンポーネント・状態管理・スタイル・クライアントアプリ | `frontend/ui.md` | 端末に値を保存する・外部へ送るなら `security/secrets.md`、オフライン用キャッシュ・サインアウト・アカウント切替なら `security/auth.md` |
    | デプロイ・本番操作・環境変数・IaC | `infra/deploy.md` | IaC でクラウド資源を変えるなら `infra/cloud.md` |
    | クラウド設定・IAM・コンテナ・ホスト・ネットワーク・サーバレス関数の構成 | `infra/cloud.md` | |
    | CI/CD のワークフロー | `infra/ci.md` | |
    | 依存の追加・更新・lockfile・ビルド/バンドラ/lint の設定 | `infra/deps.md` | |
    | テストコードの追加・変更、またはテストが要るコードの変更(テストを書かなかった変更を含む) | `common/test.md` | |
 
-   ファイルは `references/` の下で、`common/`(どの変更でも効く横断の観点)・`backend/`・`frontend/`・`infra/` に分けてある。フォルダは整理のためで、読むかどうかはこの表で決める。1つの観点は1ファイルにだけ置く(置き場所もこの表で決める)。
+   ファイルは `references/` の下で、`common/`(どの変更でも効く横断の観点)・`security/`(攻撃への防御)・`backend/`・`frontend/`・`infra/` に分けてある。フォルダは整理のためで、読むかどうかはこの表で決める。1つの観点は1ファイルにだけ置く(置き場所もこの表で決める)。
 
 3. 次にリポ固有チェックリスト(各リポの `.claude/review-driven-implement.project.md` に書かれたパス)を読む。
    固有側は **ビジネス不変条件・FW 固有の落とし穴・過去事故の再発防止**だけを持つ。共通側の目安(パスワード長などの数値・方式)を上書きする項目は固有側に書き、重複とみなさない(固有側が優先)。共通側と重複する項目は固有側から削る。
