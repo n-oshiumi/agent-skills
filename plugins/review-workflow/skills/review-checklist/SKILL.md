@@ -21,7 +21,7 @@ description: 言語・フレームワーク非依存のコードレビューチ�
    | API・HTTP の受け口と応答(入口・操作・取得対象・返却範囲の追加/変更、契約・ヘッダ・Cookie・公開フォーム・レート制限・絶対 URL の組み立て) | `backend/http.md`, `security/web.md` | 入口・取得対象・返却範囲を足す/変えるなら `security/auth.md` |
    | 値(外部入力・DB 由来・LLM 生成)を SQL・シェル・パス・保存キー・HTML・チャット文面・CSV・パーサ・HTTP/メールのヘッダ・ログ行へ埋める | `security/injection.md` | |
    | アプリから DB・キャッシュ(Redis 等)を読む・書く(クエリ・トランザクション・並行) | `backend/db.md` | |
-   | スキーマ・マイグレーション・制約・索引の作成/変更・DB の権限 | `backend/schema.md` | 索引を足す/変えるなら `backend/db.md` |
+   | スキーマ・マイグレーション・制約・索引の作成/変更・DB の権限 | `backend/schema.md` | 索引を足す/変える、マイグレーション・ビューに SQL を書く、列の型を変えるなら `backend/db.md` |
    | 集計・件数・率・欠測 | `backend/aggregate.md` | 上流から取り込んだデータを使うなら `backend/inbound.md` |
    | webhook・キュー・イベント・署名で認証するサーバ間リクエスト・外部の一覧を受け取る/取り込む、再試行・再実行・再配信される処理 | `backend/inbound.md` | 署名・共有秘密を検証するなら `security/secrets.md` |
    | 外部 API を呼ぶ・メール/通知/投稿を送る・キュー/outbox へ積む・URL を取りに行く・外部の HTML/URL を描画/変換する | `backend/outbound.md` | |
