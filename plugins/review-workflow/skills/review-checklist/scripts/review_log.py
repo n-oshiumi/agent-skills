@@ -4,7 +4,7 @@
 記録は非公開リポの情報を含むのでローカルに置く(既定 ~/.claude/review-log.jsonl、REVIEW_LOG で変更)。
 
 usage:
-  review_log.py add --source codex --sev P1 --ref common.md#入力と境界 --outcome fixed [--file path] [--repo name] [--note 一言]
+  review_log.py add --source codex --sev P1 --ref core.md#入力と境界 --outcome fixed [--file path] [--repo name] [--note 一言]
   review_log.py stats [--since YYYY-MM-DD] [--by source|ref|sev|repo]
 """
 import argparse, collections, datetime, json, os, subprocess, sys
@@ -68,7 +68,7 @@ def main():
     p = sub.add_parser("add")
     p.add_argument("--source", required=True, choices=SOURCES)
     p.add_argument("--sev", required=True, choices=["P0", "P1", "P2", "P3"])
-    p.add_argument("--ref", required=True, help="観点の出どころ。例: common.md#入力と境界 / repo:固有チェックリスト名 / none")
+    p.add_argument("--ref", required=True, help="観点の出どころ。例: core.md#入力と境界 / repo:固有チェックリスト名 / none")
     p.add_argument("--outcome", required=True, choices=OUTCOMES)
     p.add_argument("--file")
     p.add_argument("--repo")

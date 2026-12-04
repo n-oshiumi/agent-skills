@@ -1,6 +1,6 @@
 ---
 name: review-checklist
-description: 言語・フレームワーク非依存のコードレビューチェックリスト(全リポ共通の正本)。実装の自己レビュー、Codex クロスレビュー、PR レビュー、「レビューして」と頼まれたときの「何を見るか」の基準として使い、セキュリティレビューも必ず併せて行う。/review-driven-implement の Phase 3(Codex)と Phase 4(自己レビュー)から参照される。変更差分のレイヤー(backend / frontend / infra / data)に応じて references/ の該当ファイルだけを読み、docs のみ以外の変更では security.md(infra.md を読む変更では security-infra.md)も読む。プロジェクト固有の不変条件・FW 固有の落とし穴は各リポのチェックリストが持ち、本 skill には書かない。
+description: 言語・フレームワーク非依存のコードレビューチェックリスト(全リポ共通の正本)。実装の自己レビュー、Codex クロスレビュー、PR レビュー、「レビューして」と頼まれたときの「何を見るか」の基準として使い、セキュリティレビューも必ず併せて行う。/review-driven-implement の Phase 3(Codex)と Phase 4(自己レビュー)から参照される。常に severity.md・core.md を読み、ほかは差分が触ったもの(認証・API・DB・外部送信・ジョブ・画面・デプロイなど)に応じた references/ のファイルだけを読む。プロジェクト固有の不変条件・FW 固有の落とし穴は各リポのチェックリストが持ち、本 skill には書かない。
 ---
 
 # review-checklist — 共通コードレビュー基準
@@ -11,18 +11,32 @@ description: 言語・フレームワーク非依存のコードレビューチ�
 ## 使い方
 
 1. レビュー範囲を特定する: `git diff --name-only <base>...HEAD`
-2. 差分のレイヤーを判定し、**該当する references だけ**読む(全部読まない):
+2. 差分が触ったものを判定し、**該当する references だけ**読む(全部読まない)。該当するか迷うファイルは読む(読み飛ばしの見逃しより安い):
 
-   | 差分に含まれるもの | 読むファイル |
+   | 差分が触ったもの | 読むファイル |
    | --- | --- |
-   | 常に | `references/severity.md`, `references/common.md` |
-   | docs のみ以外の変更 | `references/security.md` |
-   | レビュー(自己・Codex・PR)を行うとき | `references/process.md`(証拠・スコープ・反証・出力の作法) |
-   | API・サービス層・ジョブ・認可・外部連携 | `references/backend.md` |
-   | 画面・コンポーネント・状態管理・スタイル | `references/frontend.md` |
-   | IaC・CI/CD・コンテナ・環境変数・デプロイ設定・依存 | `references/infra.md`, `references/security-infra.md` |
-   | スキーマ・マイグレーション・バックフィル・PII を含む保存データ | `references/data.md` |
-   | テストコードの追加・変更 | `references/test.md` |
+   | 常に | `severity.md`, `core.md` |
+   | レビュー(自己・Codex・PR)を行うとき | `process.md`(証拠・スコープ・反証・出力の作法) |
+   | 認証・認可・セッション・ロール・アカウント | `auth.md` |
+   | API・HTTP の受け口と応答(契約・ヘッダ・Cookie・公開フォーム・レート制限) | `http.md` |
+   | 外部入力を SQL・シェル・パス・HTML・CSV・パーサへ渡す | `injection.md` |
+   | アプリから DB を読む・書く(トランザクション・並行・キャッシュ) | `db.md` |
+   | スキーマ・マイグレーション・制約・索引・DB の権限 | `schema.md` |
+   | 集計・件数・率・欠測 | `aggregate.md` |
+   | webhook・キュー・イベント・外部の一覧を受け取る | `inbound.md` |
+   | 外部 API を呼ぶ・メール/通知/投稿を送る・URL を取りに行く | `outbound.md` |
+   | アップロード・ファイル・ストレージ・アーカイブ・生成物 | `files.md` |
+   | 定期ジョブ・無人処理・CLI・スクリプト・子プロセス | `jobs.md` |
+   | LLM を呼ぶ・LLM の出力を使う | `llm.md` |
+   | 秘密・個人情報・ログ・監査・暗号 | `secrets.md` |
+   | 画面・コンポーネント・状態管理・スタイル・クライアントアプリ | `ui.md` |
+   | デプロイ・本番操作・環境変数・IaC | `deploy.md` |
+   | クラウド設定・IAM・コンテナ・ホスト・ネットワーク | `cloud.md` |
+   | CI/CD のワークフロー | `ci.md` |
+   | 依存の追加・更新・lockfile | `deps.md` |
+   | テストコードの追加・変更 | `test.md` |
+
+   ファイルは `references/` の下。1つの観点は1ファイルにだけ置く(置き場所もこの表で決める)。
 
 3. 次にリポ固有チェックリスト(各リポの `.claude/review-driven-implement.project.md` に書かれたパス)を読む。
    固有側は **ビジネス不変条件・FW 固有の落とし穴・過去事故の再発防止**だけを持つ。共通側の目安(パスワード長などの数値・方式)を上書きする項目は固有側に書き、重複とみなさない(固有側が優先)。共通側と重複する項目は固有側から削る。
@@ -33,13 +47,22 @@ description: 言語・フレームワーク非依存のコードレビューチ�
 6. チェックリストとは別に、同じ差分へセキュリティレビューを必ず1パス当てる(Claude Code: `/security-review`、Codex: 認証・認可 / 入力検証・インジェクション / 秘密・PII の露出 / 追加した依存 を別パスで読む)。
    指摘は同じ P0〜P3 で付け、報告に「セキュリティ: P0/P1 n 件 / 該当なし」を1行入れる。docs のみの差分は対象外。
 7. 指摘を受けて処置を決めた側(自己レビューなら自分、Codex・人の指摘なら実装側)が、1件ごとに処置を記録する。ノイズ率(観点ごとの採用率)の元データになる:
-   `python3 <この skill のディレクトリ>/scripts/review_log.py add --source self|codex|security|human --sev P? --ref <観点。例 common.md#入力と境界 / security-review / none> --outcome fixed|rejected|intentional|ignored`
+   `python3 <この skill のディレクトリ>/scripts/review_log.py add --source self|codex|security|human --sev P? --ref <観点。例 core.md#入力と境界 / security-review / none> --outcome fixed|rejected|intentional|ignored`
    rejected = 指摘が誤り、intentional = 仕様どおり、ignored = 正しいが直さない。
+
+## 目的(編集のたびに立ち返る)
+
+このチェックリストを回せばコードの品質が担保される状態を保つ。追記・統合・書き直し・削除のどれでも、**検出力を落とさないこと**を短さ・読みやすさより優先する。
 
 ## 項目の書き方(この skill に追記するときのルール)
 
 - 「他のリポにコピーしても意味が通る」項目だけを書く。FW 名・ライブラリ名・API 名が必要な項目はリポ側へ。
-- 1項目 = 1行。`- [P?] 確認内容(失敗するとどうなるか)` の形。
+- 1項目 = 1行 = 1観点。`- [P?] 確認すること(壊れるとどうなるか)` の形。経緯・事故の具体値は書かない(履歴は git)。短くしても「何を確かめるか」と「壊れると何が起きるか」は消さない。
+- MECE: 1つの観点は1か所にだけ書く。置き場所は「使い方」の表のファイル → 節で決め、既存項目と重なるなら行を足さず既存の行を書き換える。
+- 観点を削ってよいのは、機械化済み(テスト・lint・hook が落とす)か、別の項目に完全に含まれるときだけ。「モデルが言われなくても見る」は削る理由にしない。
+- 統合・書き直し・削除をしたら配信前に次の2つを満たす。満たさなければ戻す。
+  1. 旧項目 → 新項目の対応表で、旧項目の全観点(確認内容・失敗・等級)の行き先を、編集した文脈とは別の新しい文脈に照合させる。等級は下げない。
+  2. `tools/eval.py` の recall と clean 誤検知が dev・holdout とも前回より悪くない(`spread` の揺れの幅内は同等とみなす)。
 - 各ファイルは **12KB 以内**。超えたら統合・削除する(大きいチェックリストは読まれない)。
 - review-learning で見つかった新観点は、各ファイル末尾の `## 候補(レビューで発見)` に `- [P?] 観点(リポ名 YYYY-MM-DD)` の形で1行追記する。棚卸し(保守者の `/review-checklist-groom`。昇格・機械化・破棄の基準はそちら)で本文へ昇格・削除し、`tools/release.sh` で version を上げて配信する。
 

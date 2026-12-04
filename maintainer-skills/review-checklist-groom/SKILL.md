@@ -8,6 +8,10 @@ argument-hint: '[--dry-run]'
 
 対象: `~/programming/agent-skills/plugins/review-workflow/skills/review-checklist/references/*.md`(`~/.claude/skills/review-checklist` はここへの symlink)。
 
+## 目的
+
+チェックリストを回せばコードの品質が担保される状態を保つ。棚卸しで検出力を落とさない。項目の書き方・削ってよい条件・配信前の照合は review-checklist の SKILL.md「目的」「項目の書き方」に従う。
+
 ## 手順
 
 1. `python3 ~/programming/agent-skills/tools/check.py` で現状(各ファイルのサイズ・候補数)を出す。
@@ -26,5 +30,6 @@ argument-hint: '[--dry-run]'
 ## ルール
 
 - 項目を発明しない。候補と本文にある文言の統合・言い換えだけ行う。
+- 本文を統合・書き直し・削除したら、review-checklist の SKILL.md の配信前の2条件(対応表の別文脈照合・eval が悪くない)を満たしてから配信する。
 - 出典タグ `(リポ名 日付)` は昇格時に外す(履歴は git に残る)。
 - リポ固有の値(FW 名・パス・ID)が要る項目は本文に入れない。
