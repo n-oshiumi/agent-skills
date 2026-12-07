@@ -1,4 +1,4 @@
-<!-- template-version: 4 (2026-11-18) / 正本: agent-skills の review-workflow:threat-coverage skill（template.md） -->
+<!-- template-version: 5 (2026-12-07) / 正本: agent-skills の review-workflow:threat-coverage skill（template.md） -->
 <!-- threat-coverage skill が docs/reference/security-threat-coverage.md に置き、版の差を同期する。ID 列は同期のキーなので消さない・変えない。リポ独自の行は ID を local. で始める。該当しない層の表は状態を「対象外」にして残す -->
 # 攻撃の種類ごとの対策状況
 
@@ -96,6 +96,7 @@
 |---|---|---|---|---|---|
 | `infra.tls` | 盗聴・ダウングレード | TLS の版、HTTP→HTTPS | ― | | |
 | `infra.direct-access` | 内部サービスへの直接アクセス | ingress の制限、内部経路を公開 LB で遮断 | ― | | |
+| `infra.waf-bypass` | WAF の迂回・すり抜け | オリジンに公開 IP が無く、CDN の IP 範囲でなく秘密ヘッダか私設接続で絞っているか、ルールを正規化（二重デコード・Unicode・大小文字）後の値に当てるか、検査上限（AWS WAF の既定 8KB 等）を超える本文を拒否するか、CDN・LB とアプリで HTTP の解釈を揃えて CL と TE が両方ある要求を前段で拒否するか、WAF をすり抜けてもアプリ側の検証・認可で止まるか | ― | | |
 | `infra.remote-access` | VPN・リモートアクセス・保守用回線の脆弱性からの侵入 | 外から入れる管理・保守用の口（VPN・SSH・RDP・保守回線）を棚卸ししているか、修正を早く当てるか（CISA KEV 等）、接続元の制限・都度接続、接続後に内部を自由に移動できないか | ― | | |
 | `infra.shadow-endpoints` | 検証環境・サブドメイン・旧 API の放置 | 公開中のホスト・API の棚卸し、検証環境のアクセス制限 | ― | | |
 | `infra.storage-dns` | ストレージの公開・DNS の残骸からの乗っ取り | バケットの公開防止、解約済みサービスを指す CNAME が残っていないか | ― | | |
