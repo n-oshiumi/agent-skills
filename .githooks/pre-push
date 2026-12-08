@@ -1,0 +1,7 @@
+#!/bin/sh
+# GitHub Actions の無料枠を使わないよう、check.py は push の前に手元で回す（clone したら git config core.hooksPath .githooks）
+cd "$(git rev-parse --show-toplevel)" || exit 1
+python3 tools/check.py || { echo "check.py が通らないので push を止めた" >&2; exit 1; }
+gate="$HOME/programming/my-tools/sec-audit/gate-hook.sh"
+[ -x "$gate" ] || { echo "sec-gate: 実行器が無いので検査を飛ばした（$gate）" >&2; exit 0; }
+exec "$gate" "$@"
