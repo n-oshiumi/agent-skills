@@ -1,4 +1,4 @@
-<!-- template-version: 5 (2026-12-07) / 正本: agent-skills の review-workflow:threat-coverage skill（template.md） -->
+<!-- template-version: 6 (2026-12-15) / 正本: agent-skills の review-workflow:threat-coverage skill（template.md） -->
 <!-- threat-coverage skill が docs/reference/security-threat-coverage.md に置き、版の差を同期する。ID 列は同期のキーなので消さない・変えない。リポ独自の行は ID を local. で始める。該当しない層の表は状態を「対象外」にして残す -->
 # 攻撃の種類ごとの対策状況
 
@@ -102,9 +102,12 @@
 | `infra.storage-dns` | ストレージの公開・DNS の残骸からの乗っ取り | バケットの公開防止、解約済みサービスを指す CNAME が残っていないか | ― | | |
 | `infra.iam` | サービスアカウント・IAM の権限の悪用 | 最小権限、条件付きロール、鍵の発行禁止 | ― | | |
 | `infra.vendor` | 委託先・連携先の SaaS が侵害されて情報が漏れる | 連携先に渡す情報と権限を絞っているか、連携用の認証情報を即時に失効・再発行できるか、委託先の管理者 MFA・監査を確かめているか、連携先が侵害されたときの手順があるか | ― | | |
+| `infra.host-provider` | ホスティング事業者・クラウド基盤が侵害されて、root パスワード・SSH 鍵・サーバーに置いた秘密が漏れる | 事業者が侵害を公表したら入れ替えるもの（root・管理パスワード、SSH 鍵、API キー、サーバーに置いた秘密）の一覧と一斉に入れ替える手順があるか、管理コンソールの MFA、サーバーに秘密を平文で置いていないか | ― | | |
 | `infra.lateral` | 実行環境の侵害からの横展開 | コンテナの実行ユーザー、sandbox、テナントごとの分離 | ― | | |
 | `infra.iac-secret` | IaC の state・設定に残る秘密 | state の置き場と暗号化 | ― | | |
 | `infra.detection` | 侵入の検知 | 監査ログ、アラート、定期スキャン | ― | | |
+| `infra.ai-scan` | AI による高速・大量の走査と攻撃 | 短時間に多種のパスや入力を試す通信を検知して絞り込めるか（rate limit・WAF・bot 対策）、公開されたばかりの脆弱性が数時間で狙われる前提で修正を当てる速さ、検知から自動で遮断するか | ― | | |
+| `infra.host-drift` | VPS・サーバーに仕込まれた想定外の常駐プロセス・待ち受けポート・外向き通信（バックドア） | 常駐プロセス・待ち受けポート・cron・systemd・外向き通信を既知の一覧と定期的に比べるか、外向き通信を許可先で絞るか、ファイルの改ざんを検知するか | ― | | |
 | `infra.dos` | DoS・大量リクエスト | LB 前段の防御 | ― | | |
 | `infra.denial-of-wallet` | 課金の食いつぶし | LLM API・クラウドの利用上限、最大インスタンス数、予算アラート | ― | | |
 | `infra.backup` | バックアップの漏えい・消失 | 暗号化、削除保護、保持期間 | ― | | |
