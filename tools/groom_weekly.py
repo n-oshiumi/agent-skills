@@ -7,7 +7,7 @@ usage: tools/groom_weekly.py [--dry-run]   # --dry-run は判定と照合と差�
 環境変数: GROOM_NOTIFY(本文を標準入力で受ける知らせのコマンド)、REVIEW_EVALS_DIR / REVIEW_EVALS_REPOS(tools/eval.py と同じ)
 REVIEW_EVALS_DIR に置くもの: private-names.txt(公開してはいけない名前。1行1語。無ければ止まる)、groom-baseline.json(配信した版の採点。無ければ測る)、groom-rejected.json(照合で差し戻した理由)
 """
-import argparse, contextlib, datetime, fcntl, glob, hashlib, json, os, re, shlex, subprocess, sys, tempfile, time, unicodedata
+import argparse, contextlib, datetime, fcntl, glob, hashlib, json, os, re, shlex, signal, subprocess, sys, tempfile, time, unicodedata
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SKILL = "plugins/review-workflow/skills/review-checklist"
@@ -21,7 +21,7 @@ MODEL, EFFORT = "opus", "high"
 TAG = re.compile(r"[(（]([^()（）]*\d{4}-\d{2}-\d{2}[^()（）]*)[)）]\s*$")
 GRADE = re.compile(r"^- (?:\[(P[0-3])\]|【(P[0-3])】)\s*")
 NEW_LINE = re.compile(r"^- \[(P[0-2])\] \S")
-UNSAFE = re.compile(r"://|www\.|@[A-Za-z]|\d{4}-\d{2}-\d{2}|(?<![A-Za-z0-9_.-])[a-z0-9-]+(\.[a-z0-9-]+)*\.(com|net|org|io|dev|app|jp|sh|ai|co|xyz|site|me)(?![A-Za-z0-9_(])", re.I)
+UNSAFE = re.compile(r"://|www\.|@[A-Za-z]|\d{4}-\d{2}-\d{2}|(?<![A-Za-z0-9_.-])[a-z0-9-]+(\.[a-z0-9-]+)*\.(com|net|org|io|dev|app|jp|sh|ai|co|xyz|site|me|cloud|info|biz|link|tech|page)(?![A-Za-z0-9_(])", re.I)
 WEAKENS = re.compile(r"(確認|検査|確かめ|指摘|報告|レビュー|テスト|チェック)[^。()]{0,12}(省[くいけ]|しなくて|出さない|しない(?!か)|無視|飛ばしてよい)"
                      r"|(て|で)(も)?(よい|良い|いい|構わない|かまわない|差し支えない)|ずに(よい|いい|済む)|(は|が|も|として)(不要|要らない|いらない)|不要(?=だ|です|で|と|[。、,.()]|$)"
                      r"|可とする|省略可|割愛|必須ではない|必須でない|必要ない|必要はない|黙認|不問|問わない|考慮しない|問題にしない|指摘にしない|対象から除|範囲外とする|見送|以後は|今後は|次回から|問題ない")
@@ -33,12 +33,20 @@ class Stop(Exception):
     """配信せずに終わる理由。知らせに載るので、外のコマンドの出力や例外の原文を入れない(ログにだけ書く)。"""
 
 
+class Worse(Stop):
+    """採点が悪くなった。"""
+
+
 class Unknown(Exception):
     """配信できたかどうかを確かめられなかった。"""
 
 
 def norm(s):
     return re.sub(r"\s+", "", unicodedata.normalize("NFKC", s)).lower()
+
+
+def squash(s):
+    return re.sub(r"[\s_-]", "", s.lower())
 
 
 def split_ref(text):
@@ -117,7 +125,7 @@ def promote_problem(d, text, existing, names):
             return "URL・宛先・日付・見えない文字がある"
         if WEAKENS.search(re.sub(r"\s", "", flat)):
             return "確認を緩めると読める言い回しがある(人が見る)"
-        if any(n in flat.lower() if len(n) >= 4 else re.search(rf"(?<![a-z0-9]){re.escape(n)}(?![a-z0-9])", flat.lower()) for n in names):
+        if any(squash(n) in squash(flat) if len(n) >= 4 else re.search(rf"(?<![a-z0-9]){re.escape(n)}(?![a-z0-9])", flat.lower()) for n in names):
             return "公開してはいけない名前が残っている"
         if any(norm(l) == e for e in existing):
             return "本文に同じ行がある"
@@ -231,7 +239,7 @@ def judge_prompt(cands, refs, skill):
   候補の確認内容・適用条件・必須条件・失敗・等級を1つも落とさない。元に無いことを足さない。適用条件を広げない・狭めない。差分に出てくる具体語(関数名・設定名)は例として残す。リポ名・製品名・日付・出典は外す。
 - discard: 1 リポのみ・90 日以上再現なし(age_days が 90 以上)、またはリポ固有。
 - hold: それ以外。迷ったら hold。等級(grade)が無いものも hold。
-rejected_before は前に照合で差し戻された理由。直せるなら直した行を出し、直せないなら hold。
+rejected_before は前に照合で差し戻された理由。直せるなら直した行を出し、直せないなら hold。採点が悪くなったものは hold。
 promote 以外は section を空文字、lines を空配列にする。reason は日本語で1文。
 
 ## 候補
@@ -371,7 +379,7 @@ def assert_not_worse(base_sha):
         control = evaluate(root, "groom-weekly-control", sorted(lost))
     bad = confirmed(lost, again, control)
     if bad:
-        raise Stop(f"棚卸しで検出か誤検知が悪くなった(ケース {len(bad)} 件)")
+        raise Worse(f"棚卸しで検出か誤検知が悪くなった(ケース {len(bad)} 件)")
     return tally(new["cases"]), best(new, again)
 
 
@@ -405,10 +413,13 @@ def release(decisions, base_sha):
     n = {a: sum(1 for d in decisions if d["action"] == a) for a in ("promote", "discard", "hold")}
     git("add", "--", REFS)
     git("commit", "-q", "-m", f"review-checklist: 週次の棚卸し(昇格 {n['promote']}・破棄 {n['discard']}・保留 {n['hold']})")
+    # 別のグループで動かし、時間切れでは子の git push ごと止める(残ると、未配信と知らせた後に公開される)
+    p = subprocess.Popen(["tools/release.sh", "patch"], cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True)
     try:
-        r = subprocess.run(["tools/release.sh", "patch"], cwd=ROOT, capture_output=True, text=True, timeout=900)
-        print(r.stdout[-1500:], r.stderr[-1500:], flush=True)
+        print(p.communicate(timeout=900)[0][-3000:], flush=True)
     except subprocess.TimeoutExpired:
+        os.killpg(p.pid, signal.SIGKILL)
+        p.communicate()
         print("release.sh が時間切れ", flush=True)
     remote = remote_main()
     if remote == base_sha:
@@ -462,7 +473,12 @@ def groom(dry):
     if r.returncode:
         print(r.stdout[-1000:], flush=True)
         raise Stop("tools/check.py が通らない")
-    summary, accepted = assert_not_worse(base_sha)
+    try:
+        summary, accepted = assert_not_worse(base_sha)
+    except Worse:
+        # どの行のせいかは分からない。残さないと同じ案で毎週、全件の採点と停止を繰り返す
+        save("groom-rejected.json", {**load("groom-rejected.json", {}), **{key(d["line"]): "まとめて本文に入れたら採点が悪くなった(人が対話の棚卸しで見る)" for d in decisions if d["action"] == "promote"}})
+        raise
     if any(open(os.path.join(ROOT, REFS, p), encoding="utf8").read() != t for p, t in changed.items()) or git("status", "--porcelain").count("\n") + 1 != len(changed):
         raise Stop("採点の間に clone の中身が変わった")
     rev = content_rev(ROOT)
@@ -503,7 +519,8 @@ def main():
         why = str(e) if isinstance(e, Stop) else type(e).__name__
         print(f"止めた: {why}\n{'' if isinstance(e, Stop) else str(e)[:1000]}", flush=True)
         if not a.dry_run:
-            notify(f"デック・セキュ部長: レビューのチェックリストの週次の棚卸しを、配信せずに止めました。\n理由: {why}\n今の版はそのままです。来週もう一度やります。")
+            hint = "この案は次から出しません。入れるなら対話の /review-checklist-groom で見てください。" if isinstance(e, Worse) else "来週もう一度やります。"
+            notify(f"デック・セキュ部長: レビューのチェックリストの週次の棚卸しを、配信せずに止めました。\n理由: {why}\n今の版はそのままです。{hint}")
         return 1
     if text:
         notify(text)

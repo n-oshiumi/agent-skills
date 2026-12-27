@@ -251,7 +251,7 @@ def run(a):
                "errors": sum(1 for r in rows if "error" in r),
                "cost_usd": round(sum((r.get("cost_usd") or 0) + r.get("judge_cost_usd", 0) for r in rows), 2),
                "by_split": {s: summarize([r for r in rows if r["split"] == s]) for s in SPLITS if any(r["split"] == s for r in rows)}}
-    stamp = datetime.datetime.now().strftime("%Y-%m-%dT%H%M%S")
+    stamp = datetime.datetime.now().strftime("%Y-%m-%dT%H%M%S%f")
     model, effort = CONDITIONS[a.reviewer]
     result = {"at": stamp, "label": a.label, "reviewer": a.reviewer, "plugins_rev": plugins_rev(), "review_model": model, "review_effort": effort, "min_sev": a.min_sev, "summary": summary, "cases": sorted(rows, key=lambda r: r["id"])}
     os.makedirs(os.path.join(DATA, "results"), exist_ok=True)

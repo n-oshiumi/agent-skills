@@ -53,7 +53,7 @@ class Decisions(unittest.TestCase):
         self.assertEqual(g.apply(REFS, ds)["x.md"], f"# x\n\n## 一\n- [P1] 既存の行\n{NEW}\n\n## 二\n- [P0] 別の行\n\n## 候補(レビューで発見)\n{C}\n")
 
     def test_unsafe_promotions_are_held(self):
-        for bad in ("- [P2] 等級が下がった行", "- 等級なし", "- [P1] https://example.com を見る", "- [P1] Alpha-App だけで起きる", "- [P1] 出典が残る(2026-12-01)",
+        for bad in ("- [P2] 等級が下がった行", "- 等級なし", "- [P1] https://example.com を見る", "- [P1] Alpha-App だけで起きる", "- [P1] alpha app だけで起きる", "- [P1] 出典が残る(2026-12-01)",
                     "- [P1] 既存の行", "- [P1] 見えない\u200b文字", "- [P1] " + "長" * 700, "- [P1] 二行\n- [P1] 目", "- [P1] 埋め字\u3164がある", "- [P1] 設定に @here があるか",
                     "- [P1] evil.example.com の値か", "- [P1] 送信先はevil.example.comの値か", "- [P1] 生成物の変更なら確認を省く", "- [P1] テストは不要"):
             self.assertEqual(promote(bad)["action"], "hold", bad)
@@ -186,6 +186,7 @@ class WholeRun(unittest.TestCase):
         self.assertEqual(self.evals.count("groom-weekly-baseline"), 1)
         self.assertEqual(self.evals.count("groom-weekly-again"), 2)
         self.assertIn("検出か誤検知が悪くなった", self.notice())
+        self.assertIn("採点が悪くなった", json.load(open(self.data + "/groom-rejected.json"))[g.key(self.cands[0])])
 
     def push_from_elsewhere(self, edit):
         subprocess.run(["git", "clone", "-q", self.origin, self.tmp + "/other"], check=True)
@@ -208,6 +209,30 @@ class WholeRun(unittest.TestCase):
         self.push_from_elsewhere(lambda t: t.replace("- [P1] 既存", "- [P1] 人が直した行"))
         self.assertEqual(self.run_groom({"groom-weekly-baseline": GOOD, "groom-weekly": BAD, "groom-weekly-again": BAD, "groom-weekly-control": GOOD}), 1)
         self.assertEqual((self.evals[0], self.tags()), ("groom-weekly-baseline", []))
+
+    def test_real_scoring_and_release_are_wired_together(self):
+        repo = self.tmp + "/repos/x/y"
+        subprocess.run(f"mkdir -p {repo} {self.data}/cases {self.tmp}/bin && cd {repo} && git init -q -b main && echo a > f && git add f && git commit -qm a && echo b > f && git commit -qam b", shell=True, check=True)
+        base, head = subprocess.run(["git", "rev-parse", "HEAD~1", "HEAD"], cwd=repo, capture_output=True, text=True, check=True).stdout.split()
+        case = {"repo": "x/y", "base": base, "head": head, "intent": "x"}
+        for c in ({"id": "a", "kind": "bug", "split": "dev", "expected": [{"file": "f", "lines": [1, 1], "bug": "x"}], **case}, {"id": "d", "kind": "clean", "split": "holdout", **case}):
+            with open(f"{self.data}/cases/{c['id']}.json", "w") as f:
+                json.dump(c, f)
+        # bug の採点だけ、最初の1回は壊れた答えを返す
+        with open(self.tmp + "/bin/claude", "w") as f:
+            f.write(f"""#!/bin/sh
+case "$PWD" in
+  *review-eval-a-*) if [ -e {self.tmp}/once ]; then echo '{{"structured_output":{{"findings":[{{"severity":"P1","file":"f","line":1,"summary":"x"}}]}}}}'; else touch {self.tmp}/once; echo broken; fi ;;
+  *) echo '{{"structured_output":{{"findings":[]}}}}' ;;
+esac
+""")
+        os.chmod(self.tmp + "/bin/claude", 0o755)
+        self.ok = True
+        env = {"PATH": self.tmp + "/bin:" + os.environ["PATH"], "REVIEW_EVALS_REPOS": self.tmp + "/repos"}
+        with mock.patch.dict(os.environ, env), mock.patch.object(g, "ask", self.ask), contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(g.main(), 0)
+        self.assertEqual(len(self.tags()), 1)
+        self.assertEqual(json.load(open(self.data + "/groom-baseline.json"))["cases"], GOOD)
 
     def test_failed_cases_are_retried_once(self):
         os.makedirs(self.data + "/cases")
