@@ -6,7 +6,7 @@ argument-hint: '[--dry-run]'
 
 # review-checklist-groom — 候補の棚卸しと配信
 
-対象: `~/programming/agent-skills/plugins/review-workflow/skills/review-checklist/references/*.md`(`~/.claude/skills/review-checklist` はここへの symlink)。
+対象: `~/programming/agent-skills/plugins/review-workflow/skills/review-checklist/references/<フォルダ>/*.md`(`~/.claude/skills/review-checklist` はここへの symlink)。
 
 ## 目的
 
