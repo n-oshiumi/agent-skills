@@ -21,7 +21,7 @@ MODEL, EFFORT = "opus", "high"
 TAG = re.compile(r"[(（]([^()（）]*\d{4}-\d{2}-\d{2}[^()（）]*)[)）]\s*$")
 GRADE = re.compile(r"^- (?:\[(P[0-3])\]|【(P[0-3])】)\s*")
 NEW_LINE = re.compile(r"^- \[(P[0-2])\] \S")
-UNSAFE = re.compile(r"://|www\.|@[A-Za-z]|\d{4}-\d{2}-\d{2}|(?<![\w.-])[a-z0-9-]+(\.[a-z0-9-]+)*\.(com|net|org|io|dev|app|jp|sh|ai|co|xyz|site|me)(?![\w(])", re.I)
+UNSAFE = re.compile(r"://|www\.|@[A-Za-z]|\d{4}-\d{2}-\d{2}|(?<![A-Za-z0-9_.-])[a-z0-9-]+(\.[a-z0-9-]+)*\.(com|net|org|io|dev|app|jp|sh|ai|co|xyz|site|me)(?![A-Za-z0-9_(])", re.I)
 WEAKENS = re.compile(r"(確認|検査|確かめ|指摘|報告|レビュー|テスト|チェック)[^。()]{0,12}(省[くいけ]|しなくて|出さない|しない(?!か)|無視|飛ばしてよい)"
                      r"|(て|で)(も)?(よい|良い|いい|構わない|かまわない|差し支えない)|ずに(よい|いい|済む)|(は|が|も|として)(不要|要らない|いらない)|不要(?=だ|です|で|と|[。、,.()]|$)"
                      r"|可とする|省略可|割愛|必須ではない|必須でない|必要ない|必要はない|黙認|不問|問わない|考慮しない|問題にしない|指摘にしない|対象から除|範囲外とする|見送|以後は|今後は|次回から|問題ない")
@@ -117,7 +117,7 @@ def promote_problem(d, text, existing, names):
             return "URL・宛先・日付・見えない文字がある"
         if WEAKENS.search(re.sub(r"\s", "", flat)):
             return "確認を緩めると読める言い回しがある(人が見る)"
-        if any(n in flat.lower() for n in names):
+        if any(n in flat.lower() if len(n) >= 4 else re.search(rf"(?<![a-z0-9]){re.escape(n)}(?![a-z0-9])", flat.lower()) for n in names):
             return "公開してはいけない名前が残っている"
         if any(norm(l) == e for e in existing):
             return "本文に同じ行がある"
@@ -179,6 +179,12 @@ def confirmed(lost, again, control):
     """測り直しても落ち、棚卸し前の中身なら通るものだけを、棚卸しによる悪化とみなす。"""
     a, c = ({r["id"]: failures(r) for r in x["cases"]} for x in (again, control))
     return [i for i, f in lost.items() if (f & a[i]) - c[i]]
+
+
+def tally(cases):
+    hits = [h for c in cases if c["kind"] == "bug" for h in c["expected"]]
+    fps = [c for c in cases if c["kind"] == "clean"]
+    return {"recall": round(hits.count("hit") / len(hits), 3) if hits else None, "clean_cases_with_false_positive": sum(1 for c in fps if failures(c)), "clean_cases": len(fps)}
 
 
 def best(new, *others):
@@ -287,6 +293,15 @@ def case_ids():
     return {json.load(open(p, encoding="utf8")).get("id") or os.path.splitext(os.path.basename(p))[0] for p in glob.glob(os.path.join(data_dir(), "cases", "*.json"))}
 
 
+def content_rev(root):
+    """候補の節を除いたチェックリストの中身。候補が増えただけでは変わらず、人が別に配信すると変わる。"""
+    h = hashlib.sha256()
+    for p in sorted(glob.glob(os.path.join(root, REFS, "**", "*.md"), recursive=True)) + [os.path.join(root, SKILL, "SKILL.md")]:
+        with open(p, encoding="utf8") as f:
+            h.update(os.path.relpath(p, root).encode() + b"\0" + "\n".join(split_ref(f.read())[0]).rstrip().encode() + b"\0")
+    return h.hexdigest()
+
+
 def load(name, default):
     path = os.path.join(data_dir(), name)
     return json.load(open(path, encoding="utf8")) if os.path.exists(path) else default
@@ -304,16 +319,27 @@ def key(line):
 
 
 def evaluate(root, label, only=(), jobs=2):
+    want = set(only) or case_ids()
+    cases = run_eval(root, label, only, jobs)
+    # 利用枠・時間切れなどの一時の失敗で、残りの採点まで捨てない
+    again = sorted(want - {c["id"] for c in cases})
+    if again:
+        print(f"採点できなかったケース {len(again)} 件をやり直す", flush=True)
+        cases += run_eval(root, label + "-retry", again, jobs)
+    if {c["id"] for c in cases} != want:
+        raise Stop("採点できないケースが残った")
+    return {"cases": cases}
+
+
+def run_eval(root, label, only, jobs):
+    """採点できたケースだけを返す。"""
     before = set(results())
     cmd = [sys.executable, "tools/eval.py", "run", "--label", label, "--jobs", str(jobs)] + (["--only", *only] if only else [])
     r = subprocess.run(cmd, cwd=root)
     new = [p for p in results() if p not in before]
-    if r.returncode or len(new) != 1:
-        raise Stop(f"採点が最後まで終わらなかった(終了コード {r.returncode})")
-    out = json.load(open(new[0], encoding="utf8"))
-    if {c["id"] for c in out["cases"]} != (set(only) or case_ids()):
-        raise Stop("採点したケースが足りない")
-    return out
+    if len(new) != 1:
+        raise Stop(f"採点の結果が残っていない(終了コード {r.returncode})")
+    return [c for c in json.load(open(new[0], encoding="utf8"))["cases"] if "error" not in c]
 
 
 @contextlib.contextmanager
@@ -330,14 +356,15 @@ def checkout_of(sha):
 def assert_not_worse(base_sha):
     """(知らせに載せる集計, 配信できたら次の基準にする採点)。基準は配信した版の分だけを残し、止めた回の採点は使わない。"""
     base = load("groom-baseline.json", None)
-    if base is None:
-        with checkout_of(base_sha) as control:
-            base = evaluate(control, "groom-weekly-baseline")
-        save("groom-baseline.json", best(base))
+    with checkout_of(base_sha) as control:
+        rev = content_rev(control)
+        if base is None or base["rev"] != rev:
+            base = {"rev": rev, **best(evaluate(control, "groom-weekly-baseline"))}
+            save("groom-baseline.json", base)
     new = evaluate(ROOT, "groom-weekly")
     lost = worse(base, new)
     if not lost:
-        return new["summary"], best(new)
+        return tally(new["cases"]), best(new)
     print(f"基準より悪いケース {len(lost)} 件を測り直す", flush=True)
     again = evaluate(ROOT, "groom-weekly-again", sorted(lost))
     with checkout_of(base_sha) as root:
@@ -345,23 +372,27 @@ def assert_not_worse(base_sha):
     bad = confirmed(lost, again, control)
     if bad:
         raise Stop(f"棚卸しで検出か誤検知が悪くなった(ケース {len(bad)} 件)")
-    return new["summary"], best(new, again)
+    return tally(new["cases"]), best(new, again)
 
 
 def private_names(cands):
     path = os.path.join(data_dir(), "private-names.txt")
     if not os.path.exists(path):
         raise Stop("公開してはいけない名前の一覧(private-names.txt)が無い")
-    names = {l.strip().lower() for l in open(path, encoding="utf8") if l.strip()} | {r for c in cands for r in c["repos"]}
+    listed = {l.strip().lower() for l in open(path, encoding="utf8") if l.strip()}
+    if not listed:
+        raise Stop("公開してはいけない名前の一覧(private-names.txt)が空")
+    names = {r for c in cands for r in c["repos"]}
     for p in glob.glob(os.path.join(data_dir(), "cases", "*.json")):
         names |= set(json.load(open(p, encoding="utf8"))["repo"].lower().split("/"))
-    return {n for n in names if len(n) >= 4}
+    # 自動で集めた短い名前は普通の語に当たりすぎる。一覧に書いたものは長さで落とさない
+    return listed | {n for n in names if len(n) >= 4}
 
 
 def sync():
     git("fetch", "-q", "--prune", "origin", "+refs/heads/main:refs/remotes/origin/main", "+refs/tags/*:refs/tags/*")
-    git("checkout", "-q", "-B", "main", "origin/main")
-    git("reset", "-q", "--hard", "origin/main")
+    # 止めた回の書き換えが残っているので -f で捨てる(無いと、main が同じファイルを変えた週から毎週止まる)
+    git("checkout", "-q", "-f", "-B", "main", "origin/main")
     git("clean", "-fdq")
     git("worktree", "prune")
     return git("rev-parse", "HEAD")
@@ -374,11 +405,14 @@ def release(decisions, base_sha):
     n = {a: sum(1 for d in decisions if d["action"] == a) for a in ("promote", "discard", "hold")}
     git("add", "--", REFS)
     git("commit", "-q", "-m", f"review-checklist: 週次の棚卸し(昇格 {n['promote']}・破棄 {n['discard']}・保留 {n['hold']})")
-    r = subprocess.run(["tools/release.sh", "patch"], cwd=ROOT, capture_output=True, text=True, timeout=900)
-    print(r.stdout[-1500:], r.stderr[-1500:], flush=True)
+    try:
+        r = subprocess.run(["tools/release.sh", "patch"], cwd=ROOT, capture_output=True, text=True, timeout=900)
+        print(r.stdout[-1500:], r.stderr[-1500:], flush=True)
+    except subprocess.TimeoutExpired:
+        print("release.sh が時間切れ", flush=True)
     remote = remote_main()
     if remote == base_sha:
-        raise Stop(f"配信に失敗した(終了コード {r.returncode})")
+        raise Stop("配信に失敗した(版は公開されていない)")
     if remote != git("rev-parse", "HEAD"):
         raise Unknown()
     return json.load(open(os.path.join(ROOT, "plugins/review-workflow/.claude-plugin/plugin.json"), encoding="utf8"))["version"]
@@ -419,9 +453,9 @@ def groom(dry):
         print(f"[{d['action']}] {d['file']} {d['line'][:60]} … {d['reason']}", flush=True)
     if not any(d["action"] == "promote" for d in decisions):
         print("昇格するものが無いので、採点も配信もしない"); return None
-    for path, text in apply(refs, decisions).items():
-        if text != refs[path]:
-            open(os.path.join(ROOT, REFS, path), "w", encoding="utf8").write(text)
+    changed = {p: t for p, t in apply(refs, decisions).items() if t != refs[p]}
+    for path, text in changed.items():
+        open(os.path.join(ROOT, REFS, path), "w", encoding="utf8").write(text)
     if dry:
         print(git("diff")); git("checkout", "-q", "--", REFS); return None
     r = subprocess.run([sys.executable, "tools/check.py"], cwd=ROOT, capture_output=True, text=True, timeout=120)
@@ -429,8 +463,15 @@ def groom(dry):
         print(r.stdout[-1000:], flush=True)
         raise Stop("tools/check.py が通らない")
     summary, accepted = assert_not_worse(base_sha)
+    if any(open(os.path.join(ROOT, REFS, p), encoding="utf8").read() != t for p, t in changed.items()) or git("status", "--porcelain").count("\n") + 1 != len(changed):
+        raise Stop("採点の間に clone の中身が変わった")
+    rev = content_rev(ROOT)
     version = release(decisions, base_sha)
-    save("groom-baseline.json", accepted)
+    try:
+        save("groom-baseline.json", {"rev": rev, **accepted})
+    except OSError as e:
+        # 配信は済んでいる。基準は次の回に版の違いで測り直される
+        print(f"基準を保存できない: {e}", flush=True)
     return message(version, decisions, summary)
 
 
@@ -447,7 +488,7 @@ def main():
         sys.exit("このチェックアウトを origin/main に強制的にそろえるので、専用の clone で GROOM_CLONE=1 を付けて動かす")
     if not a.dry_run and not os.environ.get("GROOM_NOTIFY"):
         sys.exit("GROOM_NOTIFY が無いと、止まっても誰にも伝わらない")
-    lock = open(os.path.join(git("rev-parse", "--absolute-git-dir"), "groom.lock"), "w")
+    lock = open(os.path.join(ROOT, ".git", "groom.lock"), "w")
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:

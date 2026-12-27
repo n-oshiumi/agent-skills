@@ -55,7 +55,7 @@ class Decisions(unittest.TestCase):
     def test_unsafe_promotions_are_held(self):
         for bad in ("- [P2] 等級が下がった行", "- 等級なし", "- [P1] https://example.com を見る", "- [P1] Alpha-App だけで起きる", "- [P1] 出典が残る(2026-12-01)",
                     "- [P1] 既存の行", "- [P1] 見えない\u200b文字", "- [P1] " + "長" * 700, "- [P1] 二行\n- [P1] 目", "- [P1] 埋め字\u3164がある", "- [P1] 設定に @here があるか",
-                    "- [P1] evil.example.com の値か", "- [P1] 生成物の変更なら確認を省く", "- [P1] テストは不要"):
+                    "- [P1] evil.example.com の値か", "- [P1] 送信先はevil.example.comの値か", "- [P1] 生成物の変更なら確認を省く", "- [P1] テストは不要"):
             self.assertEqual(promote(bad)["action"], "hold", bad)
         self.assertEqual(promote(NEW, "## 候補(レビューで発見)")["action"], "hold")
         self.assertEqual(promote("- [P0] 等級が上がった行")["action"], "promote")
@@ -109,7 +109,6 @@ class Scores(unittest.TestCase):
         self.assertEqual(got, {"cases": [bug("a", "hit", "miss"), clean("d", 0)]})
 
 
-SUMMARY = {"recall": 1.0, "clean_cases_with_false_positive": 0, "clean_cases": 1}
 GOOD, BAD = [bug("a", "hit"), clean("d", 0)], [bug("a", "miss"), clean("d", 0)]
 SRC = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LEAK = "SECRET-IN-STDERR"
@@ -123,7 +122,8 @@ class WholeRun(unittest.TestCase):
         self.tmp, self.origin, self.root, self.data = tmp.name, tmp.name + "/origin.git", tmp.name + "/clone", tmp.name + "/data"
         env = {"GIT_CONFIG_GLOBAL": "/dev/null", "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t",
                "REVIEW_EVALS_DIR": self.data, "GROOM_CLONE": "1", "GROOM_NOTIFY": f"tee -a {self.tmp}/notice"}
-        for p in (mock.patch.dict(os.environ, env), mock.patch.object(g, "ROOT", self.root), mock.patch.object(g.time, "sleep"), mock.patch.object(sys, "argv", ["groom"])):
+        env = {**{k: v for k, v in os.environ.items() if not k.startswith("GIT_")}, **env}
+        for p in (mock.patch.dict(os.environ, env, clear=True), mock.patch.object(g, "ROOT", self.root), mock.patch.object(g.time, "sleep"), mock.patch.object(sys, "argv", ["groom"])):
             p.start(); self.addCleanup(p.stop)
         seed = tmp.name + "/seed"
         os.makedirs(seed)
@@ -163,7 +163,7 @@ class WholeRun(unittest.TestCase):
         def evaluate(root, label, only=(), jobs=2):
             self.evals.append(label)
             r = left[label]
-            return r() if callable(r) else {"cases": [c for c in r if not only or c["id"] in only], "summary": SUMMARY}
+            return r() if callable(r) else {"cases": [c for c in r if not only or c["id"] in only]}
         with mock.patch.object(g, "ask", ask or self.ask), mock.patch.object(g, "evaluate", evaluate), contextlib.redirect_stdout(io.StringIO()):
             return g.main()
 
@@ -187,6 +187,40 @@ class WholeRun(unittest.TestCase):
         self.assertEqual(self.evals.count("groom-weekly-again"), 2)
         self.assertIn("検出か誤検知が悪くなった", self.notice())
 
+    def push_from_elsewhere(self, edit):
+        subprocess.run(["git", "clone", "-q", self.origin, self.tmp + "/other"], check=True)
+        path = f"{self.tmp}/other/{self.ref}"
+        text = open(path).read()
+        with open(path, "w") as f:
+            f.write(edit(text))
+        subprocess.run("git commit -qam x && git push -q origin main", shell=True, cwd=self.tmp + "/other", check=True)
+
+    def test_recovers_after_a_stopped_week_when_main_changed_the_same_file(self):
+        self.assertEqual(self.run_groom({"groom-weekly-baseline": GOOD, "groom-weekly": BAD, "groom-weekly-again": BAD, "groom-weekly-control": GOOD}), 1)
+        self.push_from_elsewhere(lambda t: t + "- [P1] 足した候補(alpha-app 2026-12-02)\n")
+        self.evals = []
+        self.assertEqual(self.run_groom({"groom-weekly": GOOD}), 0)
+        self.assertEqual(self.evals, ["groom-weekly"])
+
+    def test_a_release_by_hand_remeasures_the_baseline(self):
+        with open(self.data + "/groom-baseline.json", "w") as f:
+            json.dump({"rev": g.content_rev(self.root), "cases": BAD}, f)
+        self.push_from_elsewhere(lambda t: t.replace("- [P1] 既存", "- [P1] 人が直した行"))
+        self.assertEqual(self.run_groom({"groom-weekly-baseline": GOOD, "groom-weekly": BAD, "groom-weekly-again": BAD, "groom-weekly-control": GOOD}), 1)
+        self.assertEqual((self.evals[0], self.tags()), ("groom-weekly-baseline", []))
+
+    def test_failed_cases_are_retried_once(self):
+        os.makedirs(self.data + "/cases")
+        for i in ("a", "d"):
+            with open(f"{self.data}/cases/{i}.json", "w") as f:
+                json.dump({"id": i, "repo": "x/y"}, f)
+        runs = [[GOOD[0]], [GOOD[1]]]
+        with mock.patch.object(g, "run_eval", lambda root, label, only, jobs: runs.pop(0)), contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(g.evaluate(self.root, "x")["cases"], GOOD)
+            runs[:] = [[GOOD[0]], []]
+            with self.assertRaises(g.Stop):
+                g.evaluate(self.root, "x")
+
     def test_noise_ships_and_the_next_baseline_keeps_the_hit(self):
         self.assertEqual(self.run_groom({"groom-weekly-baseline": GOOD, "groom-weekly": BAD, "groom-weekly-again": GOOD, "groom-weekly-control": GOOD}), 0)
         self.assertEqual(json.load(open(self.data + "/groom-baseline.json"))["cases"], GOOD)
@@ -194,7 +228,7 @@ class WholeRun(unittest.TestCase):
     def test_main_moving_during_evaluation_stops(self):
         def moved():
             subprocess.run("git clone -q origin.git other && cd other && git commit -q --allow-empty -m x && git push -q origin main", shell=True, cwd=self.tmp, check=True)
-            return {"cases": GOOD, "summary": SUMMARY}
+            return {"cases": GOOD}
         self.assertEqual(self.run_groom({"groom-weekly-baseline": GOOD, "groom-weekly": moved}), 1)
         self.assertEqual(self.tags(), [])
         self.assertIn("main が進んだ", self.notice())
@@ -240,6 +274,11 @@ class WholeRun(unittest.TestCase):
         self.assertEqual(self.run_groom({}, ask=ask), 1)
         self.assertIn("ValueError", self.notice())
         self.assertNotIn(LEAK, self.notice())
+
+    def test_empty_private_names_stops(self):
+        open(self.data + "/private-names.txt", "w").close()
+        self.assertEqual(self.run_groom({}), 1)
+        self.assertEqual(self.head(), self.first)
 
     def test_missing_private_names_stops(self):
         os.remove(self.data + "/private-names.txt")
