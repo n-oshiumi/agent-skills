@@ -13,7 +13,7 @@ import argparse, collections, hashlib, concurrent.futures as cf, datetime, glob,
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA = os.path.expanduser(os.environ.get("REVIEW_EVALS_DIR", "~/programming/my-tools/review-evals"))
-PROGRAMMING = os.path.expanduser("~/programming")
+PROGRAMMING = os.path.expanduser(os.environ.get("REVIEW_EVALS_REPOS", "~/programming"))
 SEV = ["P0", "P1", "P2", "P3"]
 # holdout はチェックリストの修正に使わないケース。dev の見逃しに合わせた修正が、他のケースにも効くか(壊さないか)を見る
 SPLITS = ["dev", "holdout"]
