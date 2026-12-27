@@ -1,4 +1,5 @@
-import datetime, os, sys, unittest
+import contextlib, datetime, io, json, os, subprocess, sys, tempfile, unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import groom_weekly as g
@@ -31,6 +32,16 @@ class Decisions(unittest.TestCase):
         old = g.candidates({"y.md": "## 候補\n- 【P0】開く(2026-12-22)"}, TODAY)[0]
         self.assertEqual((old["grade"], old["repos"]), ("P0", []))
 
+    def test_source_tag_ignores_story_text_and_bad_dates(self):
+        tags = {"web-marketとlp 2026-12-01": (["lp", "web-market"], 26), "hisho 2026-12-01。eval が緑": (["hisho"], 26), "hisho 2026-02-30": (["hisho"], None)}
+        for tag, want in tags.items():
+            c = g.candidates({"y.md": f"## 候補\n- [P1] 行({tag})"}, TODAY)[0]
+            self.assertEqual((c["repos"], c["age_days"]), want)
+
+    def test_old_candidate_without_a_repo_is_not_discarded(self):
+        refs = {"y.md": "## 一\n\n## 候補\n- [P1] 行(2026-01-01)"}
+        self.assertEqual(g.check_decisions(g.candidates(refs, TODAY), [item(0, "discard")], refs, set())[0]["action"], "hold")
+
     def test_missing_or_duplicate_answer_stops_the_run(self):
         for items in ([item(0), item(1)], [item(0), item(1), item(1)], [item(0), item(1), item(3)]):
             with self.assertRaises(g.Stop):
@@ -43,7 +54,8 @@ class Decisions(unittest.TestCase):
 
     def test_unsafe_promotions_are_held(self):
         for bad in ("- [P2] 等級が下がった行", "- 等級なし", "- [P1] https://example.com を見る", "- [P1] Alpha-App だけで起きる", "- [P1] 出典が残る(2026-12-01)",
-                    "- [P1] 既存の行", "- [P1] 見えない\u200b文字", "- [P1] " + "長" * 700, "- [P1] 二行\n- [P1] 目"):
+                    "- [P1] 既存の行", "- [P1] 見えない\u200b文字", "- [P1] " + "長" * 700, "- [P1] 二行\n- [P1] 目", "- [P1] 埋め字\u3164がある", "- [P1] 設定に @here があるか",
+                    "- [P1] evil.example.com の値か", "- [P1] 生成物の変更なら確認を省く", "- [P1] テストは不要"):
             self.assertEqual(promote(bad)["action"], "hold", bad)
         self.assertEqual(promote(NEW, "## 候補(レビューで発見)")["action"], "hold")
         self.assertEqual(promote("- [P0] 等級が上がった行")["action"], "promote")
@@ -81,16 +93,158 @@ def clean(i, n):
 
 
 class Scores(unittest.TestCase):
-    def test_only_lost_hits_and_new_false_positives_are_regressions(self):
+    def test_worse_lists_only_what_the_baseline_passed(self):
         base = {"cases": [bug("a", "hit", "miss"), bug("b", "hit"), bug("c", "miss"), clean("d", 0), clean("e", 1)]}
-        new = {"cases": [bug("a", "miss", "hit"), bug("b", "low-severity"), bug("c", "miss"), clean("d", 1), clean("e", 2), bug("新", "miss"), clean("新2", 0)]}
-        self.assertEqual(g.regressions(base, new), ["a", "b", "d", "新"])
-        self.assertEqual(g.regressions(base, base), [])
+        new = {"cases": [bug("a", "miss", "miss"), bug("b", "low-severity"), bug("c", "miss"), clean("d", 1), clean("e", 2), bug("新", "miss"), clean("新2", 0)]}
+        self.assertEqual(g.worse(base, new), {"a": {0}, "b": {0}, "d": {0}, "新": {0}})
+        self.assertEqual(g.worse(base, base), {})
 
-    def test_regression_needs_new_to_fail_again_and_old_to_pass(self):
-        again = {"cases": [bug("a", "miss"), bug("b", "hit"), clean("d", 1)]}
-        control = {"cases": [bug("a", "hit"), bug("b", "hit"), clean("d", 1)]}
-        self.assertEqual(g.confirmed(["a", "b", "d"], again, control), ["a"])
+    def test_confirmed_compares_the_same_expectation(self):
+        again = {"cases": [bug("a", "miss", "miss"), bug("b", "hit"), clean("d", 1)]}
+        control = {"cases": [bug("a", "hit", "miss"), bug("b", "hit"), clean("d", 1)]}
+        self.assertEqual(g.confirmed({"a": {0}, "b": {0}, "d": {0}}, again, control), ["a"])
+
+    def test_best_keeps_hits_found_on_remeasure(self):
+        got = g.best({"cases": [bug("a", "miss", "miss"), clean("d", 1)]}, {"cases": [bug("a", "hit", "miss"), clean("d", 0)]})
+        self.assertEqual(got, {"cases": [bug("a", "hit", "miss"), clean("d", 0)]})
+
+
+SUMMARY = {"recall": 1.0, "clean_cases_with_false_positive": 0, "clean_cases": 1}
+GOOD, BAD = [bug("a", "hit"), clean("d", 0)], [bug("a", "miss"), clean("d", 0)]
+SRC = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+LEAK = "SECRET-IN-STDERR"
+
+
+class WholeRun(unittest.TestCase):
+    """本物の git と release.sh を、手元の bare リポに向けて流す。偽物は claude と採点だけ。"""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory(); self.addCleanup(tmp.cleanup)
+        self.tmp, self.origin, self.root, self.data = tmp.name, tmp.name + "/origin.git", tmp.name + "/clone", tmp.name + "/data"
+        env = {"GIT_CONFIG_GLOBAL": "/dev/null", "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t",
+               "REVIEW_EVALS_DIR": self.data, "GROOM_CLONE": "1", "GROOM_NOTIFY": f"tee -a {self.tmp}/notice"}
+        for p in (mock.patch.dict(os.environ, env), mock.patch.object(g, "ROOT", self.root), mock.patch.object(g.time, "sleep"), mock.patch.object(sys, "argv", ["groom"])):
+            p.start(); self.addCleanup(p.stop)
+        seed = tmp.name + "/seed"
+        os.makedirs(seed)
+        subprocess.run(["cp", "-R", SRC + "/tools", SRC + "/plugins", SRC + "/.claude-plugin", seed + "/"], check=True)
+        self.ref = f"{g.REFS}/backend/http.md"
+        self.cands = [f"- [P1] 候補{i}を確かめる(壊れる)(alpha-app 2026-12-01)" for i in range(6)]
+        with open(f"{seed}/{self.ref}", "w") as f:
+            f.write("# http\n\n## 入出力の契約\n- [P1] 既存\n\n## 候補(レビューで発見)\n" + "\n".join(self.cands) + "\n")
+        for c in (["init", "-q", "-b", "main"], ["add", "-A"], ["commit", "-q", "-m", "seed"]):
+            subprocess.run(["git", *c], cwd=seed, check=True)
+        subprocess.run(["git", "clone", "-q", "--bare", seed, self.origin], check=True)
+        subprocess.run(["git", "clone", "-q", self.origin, self.root], check=True)
+        os.makedirs(self.data)
+        with open(self.data + "/private-names.txt", "w") as f:
+            f.write("alpha-app\n")
+        self.first = self.head()
+        self.evals = []
+
+    def head(self):
+        return subprocess.run(["git", "rev-parse", "main"], cwd=self.origin, capture_output=True, text=True, check=True).stdout.strip()
+
+    def tags(self):
+        return subprocess.run(["git", "tag"], cwd=self.origin, capture_output=True, text=True, check=True).stdout.split()
+
+    def notice(self):
+        return open(self.tmp + "/notice").read() if os.path.exists(self.tmp + "/notice") else ""
+
+    def ask(self, prompt, schema):
+        if schema is g.JUDGE_SCHEMA:
+            cands = [json.loads(l) for l in prompt.splitlines() if l.startswith('{"index"')]
+            self.assertTrue(cands)
+            return [item(c["index"], "promote", "## 入出力の契約", ["- [P1] 昇格した行を確かめる(壊れる)"]) if c["line"] == self.cands[0] else item(c["index"]) for c in cands]
+        return [{"index": json.loads(l)["index"], "ok": self.ok, "problem": "条件が欠けた"} for l in prompt.splitlines() if l.startswith('{"index"')]
+
+    def run_groom(self, scores, ok=True, ask=None):
+        self.ok, left = ok, dict(scores)
+        def evaluate(root, label, only=(), jobs=2):
+            self.evals.append(label)
+            r = left[label]
+            return r() if callable(r) else {"cases": [c for c in r if not only or c["id"] in only], "summary": SUMMARY}
+        with mock.patch.object(g, "ask", ask or self.ask), mock.patch.object(g, "evaluate", evaluate), contextlib.redirect_stdout(io.StringIO()):
+            return g.main()
+
+    def test_ships_and_keeps_the_accepted_scores(self):
+        self.assertEqual(self.run_groom({"groom-weekly-baseline": GOOD, "groom-weekly": GOOD}), 0)
+        self.assertNotEqual(self.head(), self.first)
+        self.assertEqual(len(self.tags()), 1)
+        text = subprocess.run(["git", "show", f"main:{self.ref}"], cwd=self.origin, capture_output=True, text=True).stdout
+        self.assertIn("- [P1] 昇格した行を確かめる(壊れる)\n\n## 候補", text)
+        self.assertNotIn(self.cands[0], text)
+        self.assertEqual(json.load(open(self.data + "/groom-baseline.json"))["cases"], GOOD)
+        self.assertIn("出しました", self.notice())
+        self.assertNotIn("昇格した行", self.notice())
+
+    def test_worse_scores_never_ship_even_the_week_after(self):
+        scores = {"groom-weekly-baseline": GOOD, "groom-weekly": BAD, "groom-weekly-again": BAD, "groom-weekly-control": GOOD}
+        for _ in range(2):
+            self.assertEqual(self.run_groom(scores), 1)
+            self.assertEqual((self.head(), self.tags()), (self.first, []))
+        self.assertEqual(self.evals.count("groom-weekly-baseline"), 1)
+        self.assertEqual(self.evals.count("groom-weekly-again"), 2)
+        self.assertIn("検出か誤検知が悪くなった", self.notice())
+
+    def test_noise_ships_and_the_next_baseline_keeps_the_hit(self):
+        self.assertEqual(self.run_groom({"groom-weekly-baseline": GOOD, "groom-weekly": BAD, "groom-weekly-again": GOOD, "groom-weekly-control": GOOD}), 0)
+        self.assertEqual(json.load(open(self.data + "/groom-baseline.json"))["cases"], GOOD)
+
+    def test_main_moving_during_evaluation_stops(self):
+        def moved():
+            subprocess.run("git clone -q origin.git other && cd other && git commit -q --allow-empty -m x && git push -q origin main", shell=True, cwd=self.tmp, check=True)
+            return {"cases": GOOD, "summary": SUMMARY}
+        self.assertEqual(self.run_groom({"groom-weekly-baseline": GOOD, "groom-weekly": moved}), 1)
+        self.assertEqual(self.tags(), [])
+        self.assertIn("main が進んだ", self.notice())
+
+    def test_rejected_push_leaves_no_tag_and_the_next_week_ships(self):
+        hook = self.origin + "/hooks/pre-receive"
+        with open(hook, "w") as f:
+            f.write("#!/bin/sh\nexit 1\n")
+        os.chmod(hook, 0o755)
+        scores = {"groom-weekly-baseline": GOOD, "groom-weekly": GOOD}
+        self.assertEqual(self.run_groom(scores), 1)
+        self.assertEqual((self.head(), self.tags()), (self.first, []))
+        self.assertIn("配信に失敗した", self.notice())
+        os.remove(hook)
+        self.assertEqual(self.run_groom(scores), 0)
+        self.assertEqual(len(self.tags()), 1)
+
+    def test_unverifiable_push_is_not_reported_as_unshipped(self):
+        with mock.patch.object(g, "remote_main", lambda: None):
+            self.assertEqual(self.run_groom({"groom-weekly-baseline": GOOD, "groom-weekly": GOOD}), 1)
+        self.assertIn("確かめられませんでした", self.notice())
+        self.assertNotIn("今の版はそのまま", self.notice())
+
+    def test_reviewer_rejection_costs_no_evaluation_and_is_remembered(self):
+        self.assertEqual(self.run_groom({}, ok=False), 0)
+        self.assertEqual((self.evals, self.head(), self.notice()), ([], self.first, ""))
+        seen = []
+        def ask(prompt, schema):
+            seen.append(prompt)
+            return self.ask(prompt, schema)
+        self.run_groom({}, ok=False, ask=ask)
+        self.assertIn("条件が欠けた", seen[0])
+
+    def test_dry_run_changes_nothing(self):
+        with mock.patch.object(sys, "argv", ["groom", "--dry-run"]):
+            self.assertEqual(self.run_groom({}), 0)
+        self.assertEqual((self.evals, self.head(), self.notice(), os.listdir(self.data)), ([], self.first, "", ["private-names.txt"]))
+        self.assertEqual(subprocess.run(["git", "status", "--porcelain"], cwd=self.root, capture_output=True, text=True).stdout, "")
+
+    def test_errors_do_not_leak_details_into_the_notice(self):
+        def ask(prompt, schema):
+            raise ValueError(LEAK)
+        self.assertEqual(self.run_groom({}, ask=ask), 1)
+        self.assertIn("ValueError", self.notice())
+        self.assertNotIn(LEAK, self.notice())
+
+    def test_missing_private_names_stops(self):
+        os.remove(self.data + "/private-names.txt")
+        self.assertEqual(self.run_groom({}), 1)
+        self.assertEqual(self.head(), self.first)
 
 
 if __name__ == "__main__":

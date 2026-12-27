@@ -67,6 +67,8 @@ JUDGE_PROMPT = """コードレビューの採点をする。ツールは使わ�
 reason に、期待するバグの「原因」と「利用者・データに起きる誤動作」を1行ずつ書き、各指摘について両方が一致するかを書く。
 両方が一致する指摘の番号をすべて same に入れる。原因が同じでも誤動作が違う(例: 期待は欠測が残る、指摘は処理が失敗する)なら別の不具合。該当が無ければ空配列。"""
 READ_ONLY_TOOLS = ["Read", "Grep", "Glob", "Skill", "Bash(git diff:*)", "Bash(git log:*)", "Bash(git show:*)", "Bash(git blame:*)", "Bash(ls:*)"]
+# 採点するリポの .claude/settings.json も読むので、そこで許された書き込み・送信をここで打ち消す(無人の機械では配信の鍵が同じ利用者にある)
+DENIED_TOOLS = ["Edit", "Write", "NotebookEdit", "WebFetch", "WebSearch", "Agent", "Read(~/.ssh/**)", "Bash(git push:*)", "Bash(git commit:*)", "Bash(ssh:*)", "Bash(curl:*)", "Bash(gh:*)"]
 
 
 def plugins_rev():
@@ -127,7 +129,7 @@ def review(case, timeout, reviewer="claude"):
         if reviewer == "codex":
             return review_codex(wt, prompt, timeout)
         cmd = ["claude", "-p", prompt, "--settings", CLAUDE_SETTINGS, "--output-format", "json",
-               "--json-schema", json.dumps(SCHEMA), "--permission-mode", "default", *review_env_args(), *extra, "--allowedTools", *READ_ONLY_TOOLS]
+               "--json-schema", json.dumps(SCHEMA), "--permission-mode", "default", *review_env_args(), *extra, "--disallowedTools", *DENIED_TOOLS, "--allowedTools", *READ_ONLY_TOOLS]
         t = time.time()
         r = subprocess.run(cmd, cwd=wt, capture_output=True, text=True, timeout=timeout)
         out = json.loads(r.stdout)
@@ -193,7 +195,7 @@ def in_expected_file(f, exp):
 def judge(exp, candidates):
     listing = "\n".join(f"{i}: [{f['severity']}] {f['file']}:{f['line']} {f['summary']}" for i, f in enumerate(candidates))
     cmd = ["claude", "-p", JUDGE_PROMPT.format(bug=exp["bug"], listing=listing), "--settings", CLAUDE_SETTINGS,
-           "--output-format", "json", "--json-schema", json.dumps(JUDGE_SCHEMA), "--model", JUDGE_MODEL]
+           "--tools", "", "--output-format", "json", "--json-schema", json.dumps(JUDGE_SCHEMA), "--model", JUDGE_MODEL]
     out = json.loads(subprocess.run(cmd, cwd=tempfile.gettempdir(), capture_output=True, text=True, timeout=300).stdout)
     same = [candidates[i] for i in out["structured_output"]["same"] if 0 <= i < len(candidates)]
     return same, out.get("total_cost_usd") or 0
@@ -249,7 +251,7 @@ def run(a):
                "errors": sum(1 for r in rows if "error" in r),
                "cost_usd": round(sum((r.get("cost_usd") or 0) + r.get("judge_cost_usd", 0) for r in rows), 2),
                "by_split": {s: summarize([r for r in rows if r["split"] == s]) for s in SPLITS if any(r["split"] == s for r in rows)}}
-    stamp = datetime.datetime.now().strftime("%Y-%m-%dT%H%M")
+    stamp = datetime.datetime.now().strftime("%Y-%m-%dT%H%M%S")
     model, effort = CONDITIONS[a.reviewer]
     result = {"at": stamp, "label": a.label, "reviewer": a.reviewer, "plugins_rev": plugins_rev(), "review_model": model, "review_effort": effort, "min_sev": a.min_sev, "summary": summary, "cases": sorted(rows, key=lambda r: r["id"])}
     os.makedirs(os.path.join(DATA, "results"), exist_ok=True)

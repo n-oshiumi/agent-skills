@@ -28,5 +28,6 @@ PY
 msg=$(printf 'release: v%s\n\n%s' "$new" "$log")
 git add -A && git commit -q -m "$msg"
 git tag "v$new"
-git push -q origin main --tags
+# --tags だと、main が拒否されてもタグだけ公開され、次の配信が同じ版で止まる
+git push -q --atomic origin main "v$new"
 echo "pushed v${new}. 利用者は次回起動または /plugin update で受け取る。"

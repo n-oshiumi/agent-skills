@@ -32,6 +32,7 @@ plugin 経由の skill は名前空間付き: `/review-workflow:review-checklist
 
 - 観点の追加: 各リポで `/review-learning` を使うと、共通の観点は `references/<フォルダ>/*.md` 末尾の「## 候補(レビューで発見)」に `(リポ名 日付)` 付きで溜まる。
 - 棚卸し: 保守者（セキュ部長 = `~/programming/my-tools/sec-audit`。正本は同 `plan/CHIEF.md`）が `/review-checklist-groom`(`maintainer-skills/`、personal skill として symlink)で候補を昇格・統合・削除し、14KB 上限を守る。
+- 週次の無人の棚卸し: `tools/groom_weekly.py`(VPS の `site.my-tools.review-groom.timer`、火曜 00:30)。等級のある候補が5件を超えたら、道具なしの claude が昇格・保留・破棄を決め、別の claude が旧→新を照合し、形・等級・90日・公開してはいけない名前・確認を緩める言い回しはコードで確かめる(通らないものは保留)。昇格が残った週だけ採点し、配信した版の採点(`groom-baseline.json`)より悪くなったケースは新旧の両方で測り直して、棚卸しのせいなら配信しない。配信・停止は秘書アプリへ件数だけ知らせる。見るのは push 済みの main だけなので、手元で足した候補は push する。既存の行の統合・書き直しと、ファイル分けは対話の `/review-checklist-groom` で行う。
 - `/code-review` の差し替え: `maintainer-skills/code-review` を `~/.claude/skills/code-review` に symlink すると、同梱の `/code-review` と `/ship` のレビュー段階がこの基準(review-checklist + セキュリティ1パス)で動く。plugin の skill は名前空間が付いて差し替えにならないため、personal skill として置く。
 - `/land`: `maintainer-skills/land` を `~/.claude/skills/land` に symlink する。`/ship` で準備ができた PR をマージゲートを確かめてマージし、ブランチ・worktree・チケットを片付ける。リポ固有のゲートとチケットの手順は `.claude/review-driven-implement.project.md` の「### マージ(/land)」節に書く。
 - 配信: `tools/release.sh [patch|minor|major]` が `tools/check.py`(frontmatter・サイズ・version 整合)を通してから version を上げ、commit / tag / push する。利用者は version が上がったときだけ更新を受け取る。
