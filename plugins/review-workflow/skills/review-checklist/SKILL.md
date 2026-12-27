@@ -32,7 +32,7 @@ description: 言語・フレームワーク非依存のコードレビューチ�
    | 画面・コンポーネント・状態管理・スタイル・クライアントアプリ | `frontend/ui.md` | 端末に値を保存する・外部へ送るなら `security/secrets.md`、オフライン用キャッシュ・サインアウト・アカウント切替なら `security/auth.md` |
    | デプロイ・本番操作・環境変数・IaC | `infra/deploy.md` | IaC でクラウド資源を変えるなら `infra/cloud.md` |
    | クラウド設定・IAM・コンテナ・ホスト・ネットワーク・サーバレス関数の構成 | `infra/cloud.md` | |
-   | CI/CD のワークフロー | `infra/ci.md` | |
+   | CI/CD のワークフロー・git hook・差分だけを見て止める検査 | `infra/ci.md` | |
    | 依存の追加・更新・lockfile・ビルド/バンドラ/lint の設定 | `infra/deps.md` | |
    | テストコードの追加・変更、またはテストが要るコードの変更(テストを書かなかった変更を含む) | `common/test.md` | |
 
