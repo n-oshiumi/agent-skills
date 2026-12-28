@@ -210,9 +210,13 @@ def best(new, *others):
 def message(version, decisions, summary):
     # 本文の行は載せない。候補は外の文から来たものもあり、知らせを読む側へ流さないため
     n = {a: sum(1 for d in decisions if d["action"] == a) for a in ("promote", "discard", "hold")}
+    r = summary.get("retest")
+    verdict = "前の版より悪くなっていません。" if not r else (
+        f"\n1回目に前の版より悪かった {r['cases']}件を両方の版で測り直し、落ちたのは新しい版 {r['new']}件・前の版 {r['old']}件。"
+        "新しい版だけが続けて落ちたものは無いので、採点の揺れと見て出しました。")
     return (f"デック・セキュ部長: レビューのチェックリストを棚卸しして v{version} を出しました。\n"
             f"本文に入れた {n['promote']}件・外した {n['discard']}件・様子見 {n['hold']}件。\n"
-            f"検出率 {summary['recall']}、誤検知 {summary['clean_cases_with_false_positive']}/{summary['clean_cases']}件。前の版より悪くなっていません。")
+            f"検出率 {summary['recall']}、誤検知 {summary['clean_cases_with_false_positive']}/{summary['clean_cases']}件。{verdict}")
 
 
 JUDGE_SCHEMA = {"type": "object", "required": ["items"], "properties": {"items": {"type": "array", "items": {
@@ -380,7 +384,8 @@ def assert_not_worse(base_sha):
     bad = confirmed(lost, again, control)
     if bad:
         raise Worse(f"棚卸しで検出か誤検知が悪くなった(ケース {len(bad)} 件)")
-    return tally(new["cases"]), best(new, again)
+    failed = [{c["id"] for c in x["cases"] if failures(c) & lost[c["id"]]} for x in (again, control)]
+    return {**tally(new["cases"]), "retest": {"cases": len(lost), "new": len(failed[0]), "old": len(failed[1])}}, best(new, again)
 
 
 def private_names(cands):
