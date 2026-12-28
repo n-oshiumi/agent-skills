@@ -249,16 +249,21 @@ esac
     def test_noise_ships_and_the_next_baseline_keeps_the_hit(self):
         self.assertEqual(self.run_groom({"groom-weekly-baseline": GOOD, "groom-weekly": BAD, "groom-weekly-again": GOOD, "groom-weekly-control": GOOD}), 0)
         self.assertEqual(json.load(open(self.data + "/groom-baseline.json"))["cases"], GOOD)
+        self.assertIn("測り直し", self.notice())
 
     def test_notice_tells_what_the_retest_showed(self):
-        for again, control, want in ((GOOD, BAD, "新しい版 0件・前の版 1件"), (BAD, BAD, "新しい版 1件・前の版 1件")):
-            runs = {"groom-weekly-baseline": GOOD, "groom-weekly": BAD, "groom-weekly-again": again, "groom-weekly-control": control}
+        def run(first, second, false_positives):
+            return [{"id": "a", "kind": "bug", "expected": [first, second]}, {"id": "d", "kind": "clean", "false_positives": false_positives}, *({"id": i, "kind": "clean", "false_positives": 0} for i in "ef")]
+        good, bad = run("hit", "hit", 0), run("miss", "hit", 1)
+        # 1回目と別の期待だけが落ちた回(3つ目)は、悪化の判定と同じく数えない
+        for again, control, want in ((good, bad, "新しい版 0件・前の版 2件"), (bad, bad, "新しい版 2件・前の版 2件"), (run("hit", "miss", 0), run("hit", "miss", 1), "新しい版 0件・前の版 1件")):
+            runs = {"groom-weekly-baseline": good, "groom-weekly": bad, "groom-weekly-again": again, "groom-weekly-control": control}
             with mock.patch.object(g, "load", lambda name, default: default), mock.patch.object(g, "save"), \
                     mock.patch.object(g, "evaluate", lambda root, label, only=(), jobs=2: {"cases": [c for c in runs[label] if not only or c["id"] in only]}), \
                     contextlib.redirect_stdout(io.StringIO()):
                 summary, _ = g.assert_not_worse(self.first)
             text = g.message("1.0.1", [], summary)
-            self.assertIn("悪かった 1件", text)
+            self.assertIn("下回った 2件", text)
             self.assertIn(want, text)
         self.assertNotIn("測り直し", g.message("1.0.1", [], g.tally(GOOD)))
 
